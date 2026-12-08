@@ -8,77 +8,99 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Construir aplicativo Android
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Baixar o projeto
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
-      # 2. Configurar Node.js
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # 3. Instalar dependencias
       - name: Instalar dependencias
-        run: npm install
+        run: npm install --include=dev --no-audit --no-fund
 
-      # 4. Corrigir permissao do Vite
-      - name: Corrigir permissao do Vite
-        run: chmod +x node_modules/.bin/vite
+      - name: Verificar ferramentas
+        run: |
+          test -f node_modules/vite/bin/vite.js
+          test -f node_modules/@capacitor/cli/bin/capacitor
 
-      # 5. Gerar build web
       - name: Gerar build web
         run: node ./node_modules/vite/bin/vite.js build
 
-      # 6. Configurar Java
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      # 7. Preparar Android
-      - name: Preparar plataforma Android
+      - name: Adicionar e sincronizar Android
+        shell: bash
         run: |
+          CAPACITOR_CLI="./node_modules/@capacitor/cli/bin/capacitor"
+
           if [ ! -d android ]; then
-            npx cap add android
+            node "$CAPACITOR_CLI" add android
           fi
 
-          npx cap sync android
+          node "$CAPACITOR_CLI" sync android
 
-      # 8. Configurar permissoes da camera
       - name: Configurar permissoes Android
         shell: bash
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          python3 - <<'PYMANIFEST'
+          from pathlib import Path
+          import re
 
-          if ! grep -q 'android.permission.CAMERA' "$MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' "$MANIFEST"
-          fi
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml nao encontrado")
 
-          if ! grep -q 'android.permission.READ_MEDIA_IMAGES' "$MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />' "$MANIFEST"
-          fi
+          content = manifest.read_text(encoding="utf-8")
 
-          if ! grep -q 'android.permission.READ_EXTERNAL_STORAGE' "$MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$MANIFEST"
-          fi
+          permissions = [
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+              '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+              '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+          ]
 
-      # 9. Gerar APK
+          missing = []
+          for permission in permissions:
+              name = re.search(r'android:name="([^"]+)"', permission).group(1)
+              if f'android:name="{name}"' not in content:
+                  missing.append(permission)
+
+          if missing:
+              marker = "<application"
+              if marker not in content:
+                  raise SystemExit("Tag application nao encontrada")
+              content = content.replace(
+                  marker,
+                  "\n".join(missing) + "\n    " + marker,
+                  1
+              )
+              manifest.write_text(content, encoding="utf-8")
+
+          print("Permissoes verificadas!")
+
+          PYMANIFEST
+
       - name: Gerar APK Debug
         working-directory: android
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --no-daemon assembleDebug
 
-      # 10. Disponibilizar APK
-      - name: Disponibilizar APK para download
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: ObraCertaApp-APK
