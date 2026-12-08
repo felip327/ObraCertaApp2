@@ -1,3 +1,4 @@
+
 name: Gerar APK Android - ObraCertaApp
 
 on:
@@ -9,58 +10,74 @@ on:
 
 jobs:
   build:
-    name: Construir APK Android
+    name: Construir aplicativo Android
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Baixar o projeto
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
+      # 2. Configurar Node.js
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
+      # 3. Instalar dependencias
       - name: Instalar dependencias
         run: npm install
 
-      - name: Gerar build web
-        run: npm run build
+      # 4. Corrigir permissao do Vite
+      - name: Corrigir permissao do Vite
+        run: chmod +x node_modules/.bin/vite
 
+      # 5. Gerar build web
+      - name: Gerar build web
+        run: node ./node_modules/vite/bin/vite.js build
+
+      # 6. Configurar Java
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
+      # 7. Preparar Android
       - name: Preparar plataforma Android
-        shell: bash
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
+
           npx cap sync android
 
-      - name: Garantir permissao de camera
+      # 8. Configurar permissoes da camera
+      - name: Configurar permissoes Android
         shell: bash
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
+
           if ! grep -q 'android.permission.CAMERA' "$MANIFEST"; then
             sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' "$MANIFEST"
           fi
+
           if ! grep -q 'android.permission.READ_MEDIA_IMAGES' "$MANIFEST"; then
             sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />' "$MANIFEST"
           fi
+
           if ! grep -q 'android.permission.READ_EXTERNAL_STORAGE' "$MANIFEST"; then
             sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$MANIFEST"
           fi
 
+      # 9. Gerar APK
       - name: Gerar APK Debug
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      # 10. Disponibilizar APK
       - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
         with:
