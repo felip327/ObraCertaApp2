@@ -1,0 +1,7 @@
+<!-- Referência: adicione estas permissões dentro de <manifest> no arquivo
+     android/app/src/main/AndroidManifest.xml, antes de <application>. -->
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+<!-- Android 13 ou superior: o seletor de fotos do sistema pode dispensar
+     permissão ampla de armazenamento; mantenha o fluxo oficial do plugin. -->

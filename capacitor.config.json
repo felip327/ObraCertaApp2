@@ -1,0 +1,6 @@
+{
+  "appId": "com.obracerta.app",
+  "appName": "ObraCertaApp",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
